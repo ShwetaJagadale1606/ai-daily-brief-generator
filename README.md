@@ -10,20 +10,29 @@ Daybreak is a personal portal. You set up a profile once, and it writes you a ~2
 
 ## Run it
 
-You need Python 3.11+ with [uv](https://docs.astral.sh/uv/), Node 20+, a free [Groq key](https://console.groq.com/keys) and a [Sarvam key](https://dashboard.sarvam.ai) for the voice.
+You need Python 3.13+, Node 20+, a free [Groq key](https://console.groq.com/keys) and a [Sarvam key](https://dashboard.sarvam.ai) for the voice.
+
+**1. API.** Copy `backend/.env.example` to `backend/.env`, fill in both keys, then:
 
 ```bash
-# 1. API
 cd backend
-cp .env.example .env          # set GROQ_API_KEY and SARVAM_API_KEY
-uv sync
-uv run uvicorn app.main:app --reload --port 8000
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+```
 
-# 2. Web (second terminal)
+With [uv](https://docs.astral.sh/uv/) instead: `uv sync`, then `uv run uvicorn app.main:app --reload --port 8000`.
+
+**2. Web**, in a second terminal:
+
+```bash
 cd frontend
 npm install
-npm run dev                   # http://localhost:5173
+npm run dev
 ```
+
+Then open http://localhost:5173.
 
 Tests run offline against fake models: `cd backend && uv run pytest`
 
