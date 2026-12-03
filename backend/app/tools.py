@@ -3,10 +3,9 @@ from datetime import date
 from langchain_core.tools import tool
 
 from app import sources
-from app.models import NewsItem
 
 
-def headlines(stories: list[NewsItem]) -> str:
+def headlines(stories):
     return "\n".join(
         f"[{s.id}] {s.title} ({s.source}, {s.topic}, {f'{s.age_hours:.0f}h ago' if s.age_hours is not None else 'time unknown'}, {s.outlets} outlets)"
         for s in stories[:12]
@@ -14,7 +13,7 @@ def headlines(stories: list[NewsItem]) -> str:
 
 
 @tool(response_format="content_and_artifact")
-async def get_weather(city: str) -> tuple[str, dict | None]:
+async def get_weather(city: str):
     """Get today's weather and the next 12 hours' forecast. city: the reader's city exactly as written in their first message, such as "Pune, Maharashtra, IN"."""
     try:
         w = await sources.fetch_weather(city)
@@ -30,21 +29,21 @@ async def get_weather(city: str) -> tuple[str, dict | None]:
 
 
 @tool(response_format="content_and_artifact")
-async def get_news(interests: list[str], feeds: list[str] | None = None) -> tuple[str, list[dict]]:
+async def get_news(interests: list[str], feeds: list[str] | None = None):
     """Get the latest headlines for the reader's interests and RSS feeds."""
     stories = await sources.fetch_news(interests, feeds or [])
     return headlines(stories), [s.model_dump() for s in stories]
 
 
 @tool(response_format="content_and_artifact")
-async def search_news(query: str) -> tuple[str, list[dict]]:
+async def search_news(query: str):
     """Search today's news for something specific."""
     stories = await sources.search_news(query)
     return headlines(stories), [s.model_dump() for s in stories]
 
 
 @tool(response_format="content_and_artifact")
-async def get_holidays() -> tuple[str, list[dict]]:
+async def get_holidays():
     """Get today's and the next public holidays and festivals in India."""
     days = await sources.fetch_holidays(date.today())
     summary = "\n".join(f"[{h.id}] {h.name}: {h.kind} on {h.date}, {'today' if h.days_away == 0 else f'in {h.days_away} days'}" for h in days)
@@ -52,6 +51,6 @@ async def get_holidays() -> tuple[str, list[dict]]:
 
 
 @tool
-async def read_article(url: str) -> str:
+async def read_article(url: str):
     """Read the text of a news article from its URL."""
     return await sources.read_article(url) or "The article can't be read here. Use the headline and teaser."

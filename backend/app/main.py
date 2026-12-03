@@ -2,7 +2,6 @@ import json
 import logging
 import os
 import re
-from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -10,7 +9,6 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import Response, StreamingResponse
 from langchain_core.messages import AIMessage, ToolMessage
-from langgraph.graph.state import CompiledStateGraph
 from pydantic_core import to_jsonable_python
 
 from app import sources
@@ -18,10 +16,8 @@ from app.agents import ask_agent, brief_agent, summary_agent
 from app.models import (
     AskRequest,
     BriefRequest,
-    Profile,
     SpeechRequest,
     StoryRequest,
-    StorySummary,
 )
 from app.prompts import ABOUT_ME, BRIEF_REQUEST, SUMMARY_REQUEST, TONES
 from app.speech import synthesize
@@ -30,7 +26,7 @@ log = logging.getLogger("daybreak")
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(_):
     yield
     await sources.http.aclose()
 
@@ -38,7 +34,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Daybreak API", lifespan=lifespan)
 
 
-def brief_request(profile: Profile) -> str:
+def brief_request(profile):
     return BRIEF_REQUEST.format(
         name=profile.name,
         city=profile.location,
@@ -49,11 +45,11 @@ def brief_request(profile: Profile) -> str:
     )
 
 
-def sse(event: str, data: object) -> str:
+def sse(event, data):
     return f"event: {event}\ndata: {json.dumps(to_jsonable_python(data), ensure_ascii=False)}\n\n"
 
 
-def friendly(exc: Exception) -> str:
+def friendly(exc):
     kind, text = type(exc).__name__, str(exc)
     if kind == "ValueError":
         return text
@@ -68,7 +64,7 @@ def friendly(exc: Exception) -> str:
     return f"Something went wrong: {text[:200]}"
 
 
-async def run_turn(agent: CompiledStateGraph, message: str, session_id: str) -> AsyncIterator[str]:
+async def run_turn(agent, message, session_id):
     config = {"configurable": {"thread_id": session_id}, "recursion_limit": 12}
     try:
         async for update in agent.astream({"messages": [{"role": "user", "content": message}]}, config, stream_mode="updates"):
@@ -90,27 +86,27 @@ async def run_turn(agent: CompiledStateGraph, message: str, session_id: str) -> 
         yield sse("error", {"message": friendly(exc)})
 
 
-def event_stream(events: AsyncIterator[str]) -> StreamingResponse:
+def event_stream(events):
     return StreamingResponse(events, media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/health")
-def health() -> dict[str, bool]:
+def health():
     return {"llm": bool(os.getenv("GROQ_API_KEY")), "voice": bool(os.getenv("SARVAM_API_KEY"))}
 
 
 @app.get("/api/geocode")
-async def geocode(q: str = Query(min_length=2, max_length=80)) -> list[dict]:
+async def geocode(q: str = Query(min_length=2, max_length=80)):
     return await sources.geocode(q)
 
 
 @app.post("/api/brief")
-async def brief(body: BriefRequest) -> StreamingResponse:
+async def brief(body: BriefRequest):
     return event_stream(run_turn(brief_agent, brief_request(body.profile), body.session_id))
 
 
 @app.post("/api/ask")
-async def ask(body: AskRequest) -> StreamingResponse:
+async def ask(body: AskRequest):
     state = await ask_agent.aget_state({"configurable": {"thread_id": body.session_id}})
     question = body.question
     if not state.values.get("messages"):
@@ -120,7 +116,7 @@ async def ask(body: AskRequest) -> StreamingResponse:
 
 
 @app.post("/api/summary")
-async def summary(body: StoryRequest) -> StorySummary:
+async def summary(body: StoryRequest):
     message = SUMMARY_REQUEST.format(
         interests=", ".join(body.interests) or "general news",
         title=body.title,
@@ -137,7 +133,7 @@ async def summary(body: StoryRequest) -> StorySummary:
 
 
 @app.post("/api/tts")
-async def tts(body: SpeechRequest) -> Response:
+async def tts(body: SpeechRequest):
     try:
         return Response(await synthesize(body.text, body.tone), media_type="audio/mpeg")
     except Exception as exc:

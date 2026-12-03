@@ -13,8 +13,8 @@ os.environ.setdefault("GROQ_API_KEY", "test-key")
 
 from app import llm
 
-SCRIPT: list[AIMessage] = []
-SEEN: list[list] = []
+SCRIPT = []
+SEEN = []
 
 
 class ScriptedModel(GenericFakeChatModel):
@@ -62,13 +62,13 @@ def replies(monkeypatch):
     monkeypatch.setattr(sources, "fetch_news", news)
     monkeypatch.setattr(sources, "fetch_holidays", holidays)
 
-    def script(*messages: AIMessage):
+    def script(*messages):
         SCRIPT[:] = messages
 
     return script
 
 
-def events(response) -> list[tuple[str, object]]:
+def events(response):
     out = []
     for block in response.text.strip().split("\n\n"):
         name, data = block.split("\n")

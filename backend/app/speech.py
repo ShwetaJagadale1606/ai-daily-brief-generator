@@ -2,7 +2,6 @@ import base64
 import os
 import re
 
-from app.models import Tone
 from app.sources import http
 
 SARVAM_URL = "https://api.sarvam.ai/text-to-speech"
@@ -20,14 +19,14 @@ SPOKEN = [
 ]
 
 
-def speakable(text: str) -> str:
+def speakable(text):
     text = " ".join(text.split())
     for pattern, spoken in SPOKEN:
         text = re.sub(pattern, spoken, text)
     return text
 
 
-async def synthesize(text: str, tone: Tone) -> bytes:
+async def synthesize(text, tone):
     resp = await http.post(
         SARVAM_URL,
         headers={"api-subscription-key": os.getenv("SARVAM_API_KEY", "")},

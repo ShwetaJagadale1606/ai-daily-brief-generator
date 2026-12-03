@@ -2,7 +2,7 @@ import asyncio
 import html
 import re
 from calendar import timegm
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from urllib.parse import quote_plus
 
 import feedparser
@@ -29,11 +29,11 @@ SKY = {
 
 
 
-def bbc(path: str) -> tuple[str, str]:
+def bbc(path):
     return "BBC News", f"https://feeds.bbci.co.uk/{path}/rss.xml"
 
 
-def guardian(path: str) -> tuple[str, str]:
+def guardian(path):
     return "The Guardian", f"https://www.theguardian.com/{path}/rss"
 
 
@@ -57,7 +57,7 @@ SECTIONS = {
 STOP_WORDS = {"a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "has", "have", "in", "is", "it", "its", "of", "on", "or", "that", "the", "to", "was", "were", "will", "with", "after", "over", "new", "says", "amid", "into", "about"}
 
 
-async def geocode(query: str, count: int = 5) -> list[dict]:
+async def geocode(query, count=5):
     name, *qualifiers = [part.strip() for part in query.split(",")]
     resp = await http.get(GEOCODE_URL, params={"name": name, "count": 10, "language": "en"})
     resp.raise_for_status()
@@ -70,7 +70,7 @@ async def geocode(query: str, count: int = 5) -> list[dict]:
     ]
 
 
-async def fetch_weather(location: str) -> Weather:
+async def fetch_weather(location):
     places = await geocode(location, 1)
     if not places:
         raise ValueError(f"Couldn't find a place called {location}.")
@@ -112,11 +112,11 @@ async def fetch_weather(location: str) -> Weather:
     )
 
 
-def google_news(query: str = "") -> str:
+def google_news(query=""):
     return f"{GOOGLE_NEWS}/search?q={quote_plus(query + ' when:1d')}&{EDITION}" if query else f"{GOOGLE_NEWS}?{EDITION}"
 
 
-def image_of(entry: dict) -> str | None:
+def image_of(entry):
     found = [(int(m.get("width") or 0), m["url"]) for m in entry.get("media_content", []) + entry.get("media_thumbnail", []) if m.get("url")]
     found += [(0, e["href"]) for e in entry.get("enclosures", []) if "image" in e.get("type", "") and e.get("href")]
     if not found and (m := re.search(r'<img[^>]+src="([^"]+)', entry.get("summary", ""))):
@@ -124,7 +124,7 @@ def image_of(entry: dict) -> str | None:
     return re.sub(r"(ichef\.bbci\.co\.uk/ace/standard)/\d+/", r"\1/800/", html.unescape(max(found)[1])) if found else None
 
 
-def parse_feed(content: bytes, topic: str, limit: int, source: str | None = None) -> list[NewsItem]:
+def parse_feed(content, topic, limit, source=None):
     feed = feedparser.parse(content)
     items = []
     for entry in feed.entries[:limit]:
@@ -146,12 +146,12 @@ def parse_feed(content: bytes, topic: str, limit: int, source: str | None = None
     return items
 
 
-def words(title: str) -> set[str]:
+def words(title):
     return {w for w in re.findall(r"[a-z0-9]+", title.lower()) if len(w) > 2 and w not in STOP_WORDS}
 
 
-def merge_duplicates(items: list[NewsItem]) -> list[NewsItem]:
-    kept: list[tuple[set[str], NewsItem]] = []
+def merge_duplicates(items):
+    kept = []
     for item in items:
         mine = words(item.title)
         twin = next((k for w, k in kept if mine and w and len(mine & w) / len(mine | w) >= 0.5), None)
@@ -165,7 +165,7 @@ def merge_duplicates(items: list[NewsItem]) -> list[NewsItem]:
     return [item for _, item in kept]
 
 
-async def read_feeds(jobs: list[tuple[str, str, int, str | None]]) -> list[NewsItem]:
+async def read_feeds(jobs):
     pages = await asyncio.gather(*(http.get(url) for _, url, _, _ in jobs), return_exceptions=True)
     items = []
     for (topic, _, limit, source), page in zip(jobs, pages, strict=True):
@@ -176,7 +176,7 @@ async def read_feeds(jobs: list[tuple[str, str, int, str | None]]) -> list[NewsI
     return stories
 
 
-async def fetch_news(interests: list[str], feeds: list[str]) -> list[NewsItem]:
+async def fetch_news(interests, feeds):
     jobs = [("Top stories", google_news(), 8, None)] + [("Top stories", url, 6, name) for name, url in FRONT_PAGES]
     jobs += [(topic, google_news(topic), 6, None) for topic in interests]
     jobs += [(topic, url, 4, name) for topic in interests for name, url in SECTIONS.get(topic.lower(), [])]
@@ -185,12 +185,12 @@ async def fetch_news(interests: list[str], feeds: list[str]) -> list[NewsItem]:
     return [s.model_copy(update={"id": f"n{i}"}) for i, s in enumerate(stories[:24], 1)]
 
 
-async def search_news(topic: str) -> list[NewsItem]:
+async def search_news(topic):
     stories = await read_feeds([(topic, google_news(topic), 10, None)])
     return [s.model_copy(update={"id": f"s{i}"}) for i, s in enumerate(stories[:6], 1)]
 
 
-async def festival_images(names: list[str]) -> dict[str, str]:
+async def festival_images(names):
     choices = {name: [f"{name.split('/')[0].strip()} (India)", name.split("/")[0].strip()] for name in names}
     resp = await http.get(WIKIPEDIA_URL, params={
         "action": "query", "format": "json", "redirects": 1, "titles": "|".join(t for ts in choices.values() for t in ts),
@@ -200,7 +200,7 @@ async def festival_images(names: list[str]) -> dict[str, str]:
     renamed = {r["from"]: r["to"] for r in query.get("normalized", []) + query.get("redirects", [])}
     photos = {p["title"]: p["thumbnail"]["source"] for p in query.get("pages", {}).values() if "thumbnail" in p}
 
-    def photo(title: str) -> str | None:
+    def photo(title):
         while title in renamed:
             title = renamed[title]
         return photos.get(title)
@@ -214,7 +214,7 @@ async def festival_images(names: list[str]) -> dict[str, str]:
     return found
 
 
-async def fetch_holidays(today: date, count: int = 5) -> list[Holiday]:
+async def fetch_holidays(today, count=5):
     resp = await http.get(HOLIDAYS_URL)
     resp.raise_for_status()
     calendar = resp.text.replace("\r\n ", "").replace("\\,", ",")
@@ -232,7 +232,7 @@ async def fetch_holidays(today: date, count: int = 5) -> list[Holiday]:
     ]
 
 
-async def read_article(url: str) -> str:
+async def read_article(url):
     if url.startswith("https://news.google.com"):
         return ""
     try:
