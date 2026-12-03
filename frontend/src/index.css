@@ -21,14 +21,10 @@
   --rule: oklch(0.22 0.012 260 / 0.09);
   --rule-strong: oklch(0.22 0.012 260 / 0.24);
   --red: oklch(0.58 0.2 32);
-  --red-deep: oklch(0.51 0.19 32);
   --red-ink: oklch(0.51 0.19 32);
   --red-wash: oklch(0.58 0.2 32 / 0.09);
   --on-red: oklch(1 0 0);
   --on-ink: oklch(0.99 0 0);
-  --widget: oklch(1 0 0);
-  --widget-tile: oklch(0.958 0.004 250);
-  --widget-edge: oklch(0.22 0.012 260 / 0.09);
   --shadow-soft: 0 1px 2px oklch(0.2 0.02 260 / 0.05), 0 12px 32px -16px oklch(0.2 0.02 260 / 0.18);
   color-scheme: light;
 }
@@ -75,14 +71,10 @@
   --color-rule: var(--rule);
   --color-rule-strong: var(--rule-strong);
   --color-red: var(--red);
-  --color-red-deep: var(--red-deep);
   --color-red-ink: var(--red-ink);
   --color-red-wash: var(--red-wash);
   --color-on-red: var(--on-red);
   --color-on-ink: var(--on-ink);
-  --color-widget: var(--widget);
-  --color-widget-tile: var(--widget-tile);
-  --color-widget-edge: var(--widget-edge);
   --shadow-soft: var(--shadow-soft);
   --color-cream: var(--cream);
   --color-cream-edge: var(--cream-edge);
@@ -161,10 +153,6 @@
   0% { transform: scale(1); opacity: 0.55; }
   100% { transform: scale(2.6); opacity: 0; }
 }
-@keyframes caret {
-  0%, 45% { opacity: 1; }
-  50%, 100% { opacity: 0; }
-}
 @keyframes rise {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
@@ -181,15 +169,6 @@
   border-radius: 9999px;
   background: var(--red);
   animation: beacon 1.6s var(--ease-out-quart) infinite;
-}
-.caret {
-  display: inline-block;
-  width: 0.5em;
-  height: 0.9em;
-  margin-left: 0.08em;
-  translate: 0 0.12em;
-  background: var(--red);
-  animation: caret 1s steps(1) infinite;
 }
 .rise {
   animation: rise 220ms var(--ease-out-quart) both;
@@ -225,9 +204,6 @@
   }
   .beacon::after {
     display: none;
-  }
-  .caret {
-    animation: none;
   }
 }
 
