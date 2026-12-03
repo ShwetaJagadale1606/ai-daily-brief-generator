@@ -83,12 +83,6 @@ export interface Place {
   longitude: number;
 }
 
-export interface AgentRequest {
-  session_id: string;
-  profile: Profile;
-  question?: string;
-}
-
 async function failure(res: Response): Promise<Error> {
   const body = await res.json().catch(() => null);
   return new Error(typeof body?.detail === "string" ? body.detail : `The request failed (${res.status}).`);
@@ -103,9 +97,8 @@ async function post(path: string, body: unknown, signal?: AbortSignal): Promise<
   return res;
 }
 
-export async function streamAgent(path: "/api/brief" | "/api/ask", request: AgentRequest, onEvent: (event: string, data: any) => void, signal?: AbortSignal) {
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const res = await post(path, { ...request, profile: { ...request.profile, timezone } }, signal);
+export async function streamAgent(path: "/api/brief" | "/api/ask", body: unknown, onEvent: (event: string, data: any) => void, signal?: AbortSignal) {
+  const res = await post(path, body, signal);
   const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   for (;;) {

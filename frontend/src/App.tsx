@@ -17,7 +17,7 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [health, setHealth] = useState<Health | null | undefined>(undefined);
   const { state, generate } = useBrief();
-  const assistant = useAssistant(state.status === "done" ? state.session : null, profile);
+  const assistant = useAssistant(state.status === "done" ? state.session : null);
   const started = useRef(false);
 
   const save = (next: Profile, refresh: boolean) => {

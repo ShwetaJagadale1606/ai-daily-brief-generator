@@ -1,7 +1,7 @@
 import base64
+import os
 import re
 
-from app.config import settings
 from app.models import Tone
 from app.sources import http
 
@@ -30,7 +30,7 @@ def speakable(text: str) -> str:
 async def synthesize(text: str, tone: Tone) -> bytes:
     resp = await http.post(
         SARVAM_URL,
-        headers={"api-subscription-key": settings.sarvam_api_key},
+        headers={"api-subscription-key": os.getenv("SARVAM_API_KEY", "")},
         json={"text": speakable(text), "language_code": "en-IN", "model": "bulbul:v3", "speaker": "priya", "pace": PACE[tone], "output_audio_codec": "mp3"},
         timeout=60,
     )

@@ -63,7 +63,8 @@ export function useBrief() {
     const session = crypto.randomUUID();
     dispatch({ type: "begin", session });
     try {
-      await streamAgent("/api/brief", { session_id: session, profile }, (event, data) => dispatch({ type: "event", event, data }), ctrl.signal);
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      await streamAgent("/api/brief", { session_id: session, profile: { ...profile, timezone } }, (event, data) => dispatch({ type: "event", event, data }), ctrl.signal);
       dispatch({ type: "end" });
     } catch (err) {
       if ((err as Error).name !== "AbortError") dispatch({ type: "fail", message: (err as Error).message });
@@ -81,7 +82,7 @@ export interface Turn {
   status: "thinking" | "done" | "error";
 }
 
-export function useAssistant(session: string | null, profile: Profile | null) {
+export function useAssistant(session: string | null) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const busy = turns.some((t) => t.status === "thinking");
 
@@ -89,12 +90,12 @@ export function useAssistant(session: string | null, profile: Profile | null) {
 
   const ask = useCallback(
     async (question: string) => {
-      if (!session || !profile || !question.trim()) return;
+      if (!session || !question.trim()) return;
       const id = crypto.randomUUID();
       const patch = (fn: (t: Turn) => Turn) => setTurns((all) => all.map((t) => (t.id === id ? fn(t) : t)));
       setTurns((all) => [...all, { id, question: question.trim(), answer: "", calls: [], status: "thinking" }]);
       try {
-        await streamAgent("/api/ask", { session_id: session, profile, question }, (event, data) => {
+        await streamAgent("/api/ask", { session_id: session, question }, (event, data) => {
           if (event === "tool")
             patch((t) => ({
               ...t,
@@ -107,7 +108,7 @@ export function useAssistant(session: string | null, profile: Profile | null) {
         patch((t) => ({ ...t, answer: (err as Error).message, status: "error" }));
       }
     },
-    [session, profile],
+    [session],
   );
 
   return { turns, ask, busy };

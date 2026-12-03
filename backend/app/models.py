@@ -19,7 +19,8 @@ class BriefRequest(BaseModel):
     profile: Profile
 
 
-class AskRequest(BriefRequest):
+class AskRequest(BaseModel):
+    session_id: str = Field(min_length=8, max_length=64)
     question: str = Field(min_length=1, max_length=500)
 
 

@@ -1,17 +1,19 @@
 import json
 import logging
-from collections.abc import AsyncIterator, Callable
+import os
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import Response, StreamingResponse
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.graph.state import CompiledStateGraph
 from pydantic_core import to_jsonable_python
 
 from app import sources
-from app.agents import ask_agent, brief_agent, summarize
-from app.config import settings
+from app.agents import ask_agent, brief_agent, summary_agent
 from app.models import (
     AskRequest,
     BriefRequest,
@@ -20,6 +22,7 @@ from app.models import (
     StoryRequest,
     StorySummary,
 )
+from app.prompts import BRIEF_REQUEST, SUMMARY_REQUEST, TONES
 from app.speech import synthesize
 
 log = logging.getLogger("daybreak")
@@ -34,6 +37,17 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Daybreak API", lifespan=lifespan)
 
 
+def brief_request(profile: Profile) -> str:
+    return BRIEF_REQUEST.format(
+        name=profile.name,
+        city=profile.location,
+        interests=", ".join(profile.interests) or "general news",
+        feeds=", ".join(profile.feeds) or "none",
+        time=datetime.now(ZoneInfo(profile.timezone)).strftime("%A %d %B %Y, %H:%M"),
+        voice=TONES[profile.tone],
+    )
+
+
 def sse(event: str, data: object) -> str:
     return f"event: {event}\ndata: {json.dumps(to_jsonable_python(data), ensure_ascii=False)}\n\n"
 
@@ -42,8 +56,8 @@ def friendly(exc: Exception) -> str:
     kind, text = type(exc).__name__, str(exc)
     if kind == "ValueError":
         return text
-    if kind in {"GroqError", "AuthenticationError"}:
-        return "Groq needs a valid API key. Set GROQ_API_KEY in backend/.env and restart the API."
+    if kind == "AuthenticationError":
+        return "Groq rejected the API key. Check GROQ_API_KEY in backend/.env and restart the API."
     if kind == "RateLimitError":
         return "Groq's rate limit was hit. Wait a few seconds and try again."
     if kind in {"APIConnectionError", "ConnectError", "ConnectTimeout", "ReadTimeout"}:
@@ -51,11 +65,10 @@ def friendly(exc: Exception) -> str:
     return f"Something went wrong: {text[:200]}"
 
 
-async def run_turn(make_agent: Callable[[Profile], CompiledStateGraph], body: BriefRequest, message: str) -> AsyncIterator[str]:
-    config = {"configurable": {"thread_id": body.session_id}, "recursion_limit": 12}
+async def run_turn(agent: CompiledStateGraph, message: str, session_id: str) -> AsyncIterator[str]:
+    config = {"configurable": {"thread_id": session_id}, "recursion_limit": 12}
     try:
-        agent = make_agent(body.profile)
-        async for update in agent.astream({"messages": [HumanMessage(message)]}, config, stream_mode="updates"):
+        async for update in agent.astream({"messages": [{"role": "user", "content": message}]}, config, stream_mode="updates"):
             for node, data in update.items():
                 for msg in data.get("messages", []):
                     if isinstance(msg, AIMessage):
@@ -80,7 +93,7 @@ def event_stream(events: AsyncIterator[str]) -> StreamingResponse:
 
 @app.get("/api/health")
 def health() -> dict[str, bool]:
-    return {"llm": bool(settings.groq_api_key), "voice": bool(settings.sarvam_api_key)}
+    return {"llm": bool(os.getenv("GROQ_API_KEY")), "voice": bool(os.getenv("SARVAM_API_KEY"))}
 
 
 @app.get("/api/geocode")
@@ -90,21 +103,29 @@ async def geocode(q: str = Query(min_length=2, max_length=80)) -> list[dict]:
 
 @app.post("/api/brief")
 async def brief(body: BriefRequest) -> StreamingResponse:
-    return event_stream(run_turn(brief_agent, body, "Write my brief for today. Check the weather, the news and the holiday calendar first."))
+    return event_stream(run_turn(brief_agent, brief_request(body.profile), body.session_id))
 
 
 @app.post("/api/ask")
 async def ask(body: AskRequest) -> StreamingResponse:
-    return event_stream(run_turn(ask_agent, body, body.question))
+    return event_stream(run_turn(ask_agent, body.question, body.session_id))
 
 
 @app.post("/api/summary")
 async def summary(body: StoryRequest) -> StorySummary:
+    message = SUMMARY_REQUEST.format(
+        interests=", ".join(body.interests) or "general news",
+        title=body.title,
+        source=body.source,
+        teaser=body.teaser or "none",
+        url=body.url,
+    )
     try:
-        return await summarize(body)
+        result = await summary_agent.ainvoke({"messages": [{"role": "user", "content": message}]})
     except Exception as exc:
         log.exception("summary failed")
         raise HTTPException(502, friendly(exc)) from exc
+    return result["structured_response"]
 
 
 @app.post("/api/tts")

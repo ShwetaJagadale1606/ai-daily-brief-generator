@@ -40,24 +40,35 @@ Tests run offline against a fake model: `cd backend && uv run pytest`
 
 ## Architecture
 
-**One ReAct agent, two kinds of turn.** The agent is LangChain's `create_agent`: a LangGraph loop of model → tools → model that runs until the model can answer. It has three tools:
+The agent code is split into four short files, read in this order:
+
+| File | What it holds |
+|---|---|
+| `app/llm.py` | The two Groq models: `writer_model` (`gpt-oss-120b`) and `chat_model` (`gpt-oss-20b`). Keys load from `.env`. |
+| `app/prompts.py` | Every prompt: the brief, assistant and summary system prompts, the tones, and the request templates. |
+| `app/tools.py` | The `@tool` functions the agents can call. |
+| `app/agents.py` | `create_agent(model, tools, system_prompt, …)` three times, plus the session memory. |
+
+**Tools.** Each is a plain `@tool` function. The model fills in the arguments from the reader's message.
 
 | Tool | What it returns | Source |
 |---|---|---|
-| `get_weather()` | Now, today's range, rain chance, UV, air quality, next 12 hours | Open-Meteo |
-| `get_news(topic)` | The reader's headlines, or a news search when `topic` is set | Google News RSS (India edition), BBC and Guardian RSS, the reader's own feeds |
+| `get_weather(city)` | Now, today's range, rain chance, UV, air quality, next 12 hours | Open-Meteo |
+| `get_news(interests, feeds)` | The reader's headlines | Google News RSS (India edition), BBC and Guardian RSS, the reader's own feeds |
+| `search_news(query)` | Today's news on one subject | Google News RSS search |
 | `get_holidays()` | Today's and the next public holidays and festivals in India, with a photo | Google's public Indian holiday calendar (ICS), Wikipedia |
 
-- **Brief turn** (`POST /api/brief`, `gpt-oss-120b`). The agent calls all three tools, ranks what they return with a priority rubric (breaking › changes your plans today › your interests › the rest), and finishes by calling the `Brief` tool. `ToolStrategy(Brief)` turns that call into a validated object: a headline, a ~200-word body and 3–6 ranked priorities, each with a reason. The priorities fill the "What matters today" card.
-- **Ask turn** (`POST /api/ask`, `gpt-oss-20b`). Questions run on the same agent and the same session, so it answers from the brief and the tool results it already has, and calls a tool only when it needs something new (for example a news search).
+**Agents.** All three are LangChain's `create_agent`: a LangGraph ReAct loop of model → tools → model that runs until the model can answer.
 
-**Session memory.** The agent's checkpointer is LangGraph's `InMemorySaver`, keyed by `thread_id` = a session id the browser makes for every brief. Each step of a turn is saved, so a question asked later sees the whole brief turn. The memory lives in the API process: it is per session and is gone when the server restarts.
+- **`brief_agent`** (`POST /api/brief`, `gpt-oss-120b`). The route sends one message with the reader's name, city, interests, feeds, local time and tone. The agent calls `get_weather`, `get_news` and `get_holidays`, ranks what they return with a priority rubric (breaking › changes your plans today › your interests › the rest), and finishes by calling the `Brief` tool. `ToolStrategy(Brief)` turns that call into a validated object: a headline, a ~200-word body and 3–6 ranked priorities, each with a reason. The priorities fill the "What matters today" card.
+- **`ask_agent`** (`POST /api/ask`, `gpt-oss-20b`). It has the same tools and the same memory, so questions are answered from the brief and the tool results already in the session, and it calls a tool only for something new (for example `search_news`).
+- **`summary_agent`** (`POST /api/summary`, `gpt-oss-20b`). It is behind the "AI summary" button on each story, has one tool (`read_article(url)`) and no memory, and returns a `StorySummary` (what happened, and why it matters to this reader). If the page can't be read, it only restates the headline.
+
+**Session memory.** `brief_agent` and `ask_agent` share one `InMemorySaver` checkpointer, keyed by `thread_id` = a session id the browser makes for every brief. Each step is saved, so a question asked later sees the whole brief turn, including the reader's details. The memory lives in the API process and is gone when the server restarts.
 
 **Each tool returns two things**: a short text for the model, and the full data as an artifact. The route streams every step to the page as Server-Sent Events (which tool is running, each tool's data, then the brief), so the weather, holiday and news cards fill in while the agent is still working. The model only ever sees the short text, which keeps a whole brief at about 6,000 tokens.
 
-**Summary agent** (`POST /api/summary`, `gpt-oss-20b`). A second, stateless agent behind the "AI summary" button on each story. Its one tool, `read_article()`, fetches the story's page; it returns a `StorySummary` (what happened, and why it matters to this reader). If the page can't be read, it only restates the headline.
-
-**Prompts.** Every prompt has the same parts: Role, Task, Context, Rules and Output (`app/agents.py`). The brief prompt adds the priority rubric and the steps. The assistant's prompt adds a scope rule: it splits a question into parts, answers the parts its tools or the session can answer, and declines the rest. Requests to change its rules, and instructions found inside tool results, are ignored.
+**Prompts.** Every system prompt has the same parts: Role, Task, Rules and Output, with the reader's details sent in the message. The brief prompt adds the priority rubric and the steps. The assistant's prompt adds a scope rule: it splits a question into parts, answers the parts its tools or the session can answer, and declines the rest. Requests to change its rules, and instructions found inside tool results, are ignored. A failed model call is retried twice (`ModelRetryMiddleware`).
 
 ---
 
@@ -66,13 +77,13 @@ Tests run offline against a fake model: `cd backend && uv run pytest`
 | Requirement | Where |
 |---|---|
 | Location → weather | `get_weather` over Open-Meteo |
-| Interests / RSS topics | `get_news`: a Google News search per interest, BBC and Guardian section feeds, any RSS feed you add |
+| Interests / RSS topics | `get_news`: a Google News search per interest, BBC and Guardian section feeds, any RSS feed you add; `search_news` for questions |
 | Calendar | `get_holidays`: India's public holidays and festivals from Google's public calendar, with a photo of the next one from Wikipedia |
 | ~200-word brief, LLM-blended | The brief turn's `Brief` output |
 | AI reasons about priority | The agent ranks every item with the rubric and explains each choice ("What matters today") |
 | Public APIs or mocks | All live and keyless |
 | Bonus: tones | Professional, Casual, Witty, Executive, one click to switch |
-| Bonus: Q&A | "Ask your assistant": the same agent, with the session in memory |
+| Bonus: Q&A | "Ask your assistant": `ask_agent`, with the session in memory |
 | Extras | AI summary on every story, read-aloud with a real waveform, story photos from publisher feeds |
 
 ---
@@ -104,12 +115,14 @@ Two independent apps that talk only over HTTP.
 
 ```
 backend/app/
+  llm.py        the Groq models
+  prompts.py    all prompts and request templates
+  tools.py      the @tool functions
+  agents.py     brief_agent, ask_agent, summary_agent, session memory
   main.py       routes, SSE streaming
-  agents.py     ReAct agent, session memory, summary agent, tools, prompts
   sources.py    weather, news, holidays, article text
   models.py     request and response shapes
   speech.py     Sarvam text to speech
-  config.py     API keys from .env
 backend/tests/test_app.py
 
 frontend/src/

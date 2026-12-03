@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import date
 
 import httpx
@@ -6,8 +7,28 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
 
-from app import agents, sources
+os.environ.setdefault("GROQ_API_KEY", "test-key")
+
+from app import llm
+
+SCRIPT: list[AIMessage] = []
+SEEN: list[list] = []
+
+
+class ScriptedModel(GenericFakeChatModel):
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+    def _generate(self, messages, *args, **kwargs):
+        SEEN.append(messages)
+        return ChatResult(generations=[ChatGeneration(message=SCRIPT.pop(0))])
+
+
+llm.writer_model = llm.chat_model = ScriptedModel(messages=iter([]))
+
+from app import sources
 from app.main import app
 from app.models import Holiday, Hour, NewsItem, Weather
 from app.speech import speakable
@@ -24,24 +45,14 @@ BRIEF = {
     "body": "You have a clear, dry day in Pune. The Sensex climbed 500 points, Mint reports.",
     "priorities": [{"id": "w", "title": "Clear and warm", "level": "high", "reason": "It shapes your plans."}],
 }
-SEEN: list[list] = []
-
-
-class FakeModel(GenericFakeChatModel):
-    def bind_tools(self, tools, **kwargs):
-        return self
-
-    def _generate(self, messages, *args, **kwargs):
-        SEEN.append(messages)
-        return super()._generate(messages, *args, **kwargs)
 
 
 @pytest.fixture
 def replies(monkeypatch):
-    async def weather(location):
+    async def weather(city):
         return WEATHER
 
-    async def news(interests, feeds, city):
+    async def news(interests, feeds):
         return NEWS
 
     async def holidays(today):
@@ -52,8 +63,7 @@ def replies(monkeypatch):
     monkeypatch.setattr(sources, "fetch_holidays", holidays)
 
     def script(*messages: AIMessage):
-        model = FakeModel(messages=iter(messages))
-        monkeypatch.setattr(agents, "model", lambda name: model)
+        SCRIPT[:] = messages
 
     return script
 
@@ -69,8 +79,8 @@ def events(response) -> list[tuple[str, object]]:
 def test_brief_and_follow_up_share_the_session_memory(replies):
     replies(
         AIMessage("", tool_calls=[
-            {"name": "get_weather", "args": {}, "id": "c1"},
-            {"name": "get_news", "args": {}, "id": "c2"},
+            {"name": "get_weather", "args": {"city": "Pune, Maharashtra, IN"}, "id": "c1"},
+            {"name": "get_news", "args": {"interests": ["Markets"]}, "id": "c2"},
             {"name": "get_holidays", "args": {}, "id": "c3"},
         ]),
         AIMessage("", tool_calls=[{"name": "Brief", "args": BRIEF, "id": "c4"}]),
@@ -79,28 +89,29 @@ def test_brief_and_follow_up_share_the_session_memory(replies):
     client = TestClient(app)
 
     brief = events(client.post("/api/brief", json={"session_id": "session-123", "profile": PROFILE}))
+    assert "City: Pune, Maharashtra, IN" in str(SEEN[-2])
     names = [name for name, _ in brief]
     assert names.index("get_weather") < names.index("brief")
     assert dict(brief)["get_holidays"][0]["name"] == "Christmas"
     assert dict(brief)["brief"]["priorities"][0]["id"] == "w"
 
-    answer = events(client.post("/api/ask", json={"session_id": "session-123", "profile": PROFILE, "question": "Do I need an umbrella?"}))
+    answer = events(client.post("/api/ask", json={"session_id": "session-123", "question": "Do I need an umbrella?"}))
     assert answer == [("answer", {"text": "No umbrella needed today."})]
     assert "A clear day and a rising market" in str(SEEN[-1])
 
 
 def test_a_new_session_starts_with_no_memory(replies):
     replies(AIMessage("I can only help with today's brief, weather, holidays and news."))
-    TestClient(app).post("/api/ask", json={"session_id": "session-456", "profile": PROFILE, "question": "Who are you?"})
+    TestClient(app).post("/api/ask", json={"session_id": "session-456", "question": "Who are you?"})
     assert "A clear day" not in str(SEEN[-1])
 
 
 def test_a_failed_turn_becomes_an_error_event(replies, monkeypatch):
-    async def nowhere(location):
+    async def nowhere(city):
         raise ValueError("Couldn't find a place called Atlantis.")
 
     monkeypatch.setattr(sources, "fetch_weather", nowhere)
-    replies(AIMessage("", tool_calls=[{"name": "get_weather", "args": {}, "id": "c1"}]))
+    replies(AIMessage("", tool_calls=[{"name": "get_weather", "args": {"city": "Atlantis"}, "id": "c1"}]))
     out = events(TestClient(app).post("/api/brief", json={"session_id": "session-789", "profile": PROFILE}))
     assert out[-1] == ("error", {"message": "Couldn't find a place called Atlantis."})
 

@@ -176,11 +176,11 @@ async def read_feeds(jobs: list[tuple[str, str, int, str | None]]) -> list[NewsI
     return stories
 
 
-async def fetch_news(interests: list[str], feeds: list[str], city: str) -> list[NewsItem]:
+async def fetch_news(interests: list[str], feeds: list[str]) -> list[NewsItem]:
     jobs = [("Top stories", google_news(), 8, None)] + [("Top stories", url, 6, name) for name, url in FRONT_PAGES]
     jobs += [(topic, google_news(topic), 6, None) for topic in interests]
     jobs += [(topic, url, 4, name) for topic in interests for name, url in SECTIONS.get(topic.lower(), [])]
-    jobs += [("Local", google_news(city.split(",")[0]), 4, None)] + [("Your feed", url, 6, None) for url in feeds]
+    jobs += [("Your feed", url, 6, None) for url in feeds]
     stories = await read_feeds(jobs)
     return [s.model_copy(update={"id": f"n{i}"}) for i, s in enumerate(stories[:24], 1)]
 
