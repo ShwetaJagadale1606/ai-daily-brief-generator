@@ -149,10 +149,6 @@
   50% { transform: rotate(180deg) scale(1.06); }
   100% { transform: rotate(360deg) scale(1); }
 }
-@keyframes beacon {
-  0% { transform: scale(1); opacity: 0.55; }
-  100% { transform: scale(2.6); opacity: 0; }
-}
 @keyframes rise {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
@@ -162,14 +158,6 @@
   50% { opacity: 1; }
 }
 
-.beacon::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 9999px;
-  background: var(--red);
-  animation: beacon 1.6s var(--ease-out-quart) infinite;
-}
 .rise {
   animation: rise 220ms var(--ease-out-quart) both;
 }
@@ -201,9 +189,6 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
-  }
-  .beacon::after {
-    display: none;
   }
 }
 

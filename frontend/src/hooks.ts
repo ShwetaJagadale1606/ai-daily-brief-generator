@@ -1,20 +1,9 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { speak, streamAgent, type Brief, type Holiday, type NewsItem, type Profile, type Tone, type Weather } from "./api";
 
-export interface ToolCall {
-  id: string;
-  name: string;
-  status: "running" | "done";
-  started: number;
-  ended?: number;
-}
-
 export interface BriefState {
   status: "idle" | "running" | "done" | "error";
   session: string;
-  started: number;
-  took: number;
-  calls: ToolCall[];
   weather: Weather | null;
   news: NewsItem[];
   holidays: Holiday[] | null;
@@ -22,32 +11,24 @@ export interface BriefState {
   error: string | null;
 }
 
-const initial: BriefState = { status: "idle", session: "", started: 0, took: 0, calls: [], weather: null, news: [], holidays: null, brief: null, error: null };
+const initial: BriefState = { status: "idle", session: "", weather: null, news: [], holidays: null, brief: null, error: null };
 
 type Action = { type: "begin"; session: string } | { type: "event"; event: string; data: any } | { type: "end" } | { type: "fail"; message: string };
-
-function track(calls: ToolCall[], { id, name, status }: { id: string; name: string; status: ToolCall["status"] }): ToolCall[] {
-  const now = Date.now();
-  if (status === "done") return calls.map((c) => (c.id === id ? { ...c, status, ended: now } : c));
-  const lastEnded = Math.max(0, ...calls.map((c) => c.ended ?? 0));
-  return [...calls, { id, name, status, started: name === "Brief" && lastEnded ? lastEnded : now }];
-}
 
 function reducer(state: BriefState, action: Action): BriefState {
   switch (action.type) {
     case "begin":
-      return { ...state, status: "running", session: action.session, started: Date.now(), calls: [], brief: null, error: null };
+      return { ...state, status: "running", session: action.session, brief: null, error: null };
     case "end":
       return state.status === "running" ? { ...state, status: "error", error: "The agent stopped before it finished the brief." } : state;
     case "fail":
       return { ...state, status: "error", error: action.message };
   }
   const { event, data } = action;
-  if (event === "tool") return { ...state, calls: track(state.calls, data) };
   if (event === "get_weather") return { ...state, weather: data };
   if (event === "get_news") return { ...state, news: data };
   if (event === "get_holidays") return { ...state, holidays: data };
-  if (event === "brief") return { ...state, status: "done", brief: data, took: Date.now() - state.started };
+  if (event === "brief") return { ...state, status: "done", brief: data };
   if (event === "error") return { ...state, status: "error", error: data.message };
   return state;
 }
@@ -82,7 +63,7 @@ export interface Turn {
   status: "thinking" | "done" | "error";
 }
 
-export function useAssistant(session: string | null) {
+export function useAssistant(session: string | null, profile: Profile | null) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const busy = turns.some((t) => t.status === "thinking");
 
@@ -90,12 +71,12 @@ export function useAssistant(session: string | null) {
 
   const ask = useCallback(
     async (question: string) => {
-      if (!session || !question.trim()) return;
+      if (!session || !profile || !question.trim()) return;
       const id = crypto.randomUUID();
       const patch = (fn: (t: Turn) => Turn) => setTurns((all) => all.map((t) => (t.id === id ? fn(t) : t)));
       setTurns((all) => [...all, { id, question: question.trim(), answer: "", calls: [], status: "thinking" }]);
       try {
-        await streamAgent("/api/ask", { session_id: session, question }, (event, data) => {
+        await streamAgent("/api/ask", { session_id: session, profile, question }, (event, data) => {
           if (event === "tool")
             patch((t) => ({
               ...t,
@@ -108,7 +89,7 @@ export function useAssistant(session: string | null) {
         patch((t) => ({ ...t, answer: (err as Error).message, status: "error" }));
       }
     },
-    [session],
+    [session, profile],
   );
 
   return { turns, ask, busy };

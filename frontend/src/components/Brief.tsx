@@ -1,52 +1,10 @@
 import type { KeyboardEvent, MouseEvent } from "react";
 import type { Health, Profile } from "../api";
-import { useSpeech, type BriefState, type Speech, type ToolCall } from "../hooks";
-import { clock, seconds, TONES } from "../lib";
+import { useSpeech, type BriefState, type Speech } from "../hooks";
+import { clock, TONES } from "../lib";
 import { Button, Card, Icon } from "./ui";
 
-const STEPS = [
-  { tool: "get_weather", label: "Weather", hint: "The agent checks the forecast where you are" },
-  { tool: "get_news", label: "News", hint: "It reads the latest headlines for your interests" },
-  { tool: "get_holidays", label: "Holidays", hint: "It checks India's holiday and festival calendar" },
-  { tool: "Brief", label: "Rank and write", hint: "It decides what matters most and writes the brief" },
-];
-
 const wordCount = (text: string) => (text.match(/[\w'’-]+/g) ?? []).length;
-
-function StepIcon({ status }: { status: ToolCall["status"] | "idle" }) {
-  if (status === "running") return <span className="beacon relative block size-2.5 rounded-full bg-red" aria-label="in progress" />;
-  if (status === "done") return <Icon name="check" className="size-4 text-ink" strokeWidth={2.4} aria-label="done" />;
-  return <span className="block size-2.5 rounded-full border-[1.5px] border-rule-strong" aria-label="waiting" />;
-}
-
-export function AgentSteps({ state }: { state: BriefState }) {
-  const running = state.status === "running";
-  const toolsDone = state.calls.length > 0 && state.calls.every((c) => c.status === "done");
-  return (
-    <section aria-label="What the agent did" className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl border border-rule bg-paper-2 px-4 py-3 sm:px-5">
-      <ol className="flex flex-1 flex-wrap items-center gap-x-5 gap-y-2">
-        {STEPS.map(({ tool, label, hint }, i) => {
-          const call = state.calls.findLast((c) => c.name === tool);
-          const writing = tool === "Brief" && running && toolsDone;
-          const status = call?.status ?? (writing ? "running" : "idle");
-          return (
-            <li key={tool} className="flex items-center gap-2" title={hint}>
-              {i > 0 && <Icon name="arrow-right" className="mr-3 hidden size-3.5 text-ink-3 sm:block" />}
-              <span className="grid size-4 place-items-center">
-                <StepIcon status={status} />
-              </span>
-              <span className={`text-sm font-medium ${status === "idle" ? "text-ink-3" : "text-ink"}`}>{label}</span>
-              {call?.ended && <span className="type-mono text-ink-3">{seconds(call.ended - call.started)}</span>}
-            </li>
-          );
-        })}
-      </ol>
-      <p className="text-xs text-ink-3" aria-live="polite">
-        {running ? "The agent is working…" : state.status === "done" ? `Ready in ${seconds(state.took)} · ReAct agent on Groq` : "ReAct agent · LangGraph on Groq"}
-      </p>
-    </section>
-  );
-}
 
 function Waveform({ speech }: { speech: Speech }) {
   const { peaks, elapsed, duration, ready, seek } = speech;

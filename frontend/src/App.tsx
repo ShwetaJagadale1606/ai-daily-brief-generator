@@ -2,7 +2,7 @@ import { MotionConfig } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { getHealth, type Health, type Profile } from "./api";
 import { Assistant } from "./components/Assistant";
-import { AgentSteps, BriefCard } from "./components/Brief";
+import { BriefCard } from "./components/Brief";
 import { Holidays } from "./components/Holidays";
 import { Priorities } from "./components/Priorities";
 import { ProfileDrawer, ProfileSetup } from "./components/Profile";
@@ -17,7 +17,7 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [health, setHealth] = useState<Health | null | undefined>(undefined);
   const { state, generate } = useBrief();
-  const assistant = useAssistant(state.status === "done" ? state.session : null);
+  const assistant = useAssistant(state.status === "done" ? state.session : null, profile);
   const started = useRef(false);
 
   const save = (next: Profile, refresh: boolean) => {
@@ -45,7 +45,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <TopBar name={profile.name} busy={state.status === "running"} onRefresh={() => generate(profile)} onOpenProfile={() => setDrawerOpen(true)} />
 
-      <main className="mx-auto max-w-[1360px] px-4 pb-4 pt-8 [overflow-wrap:break-word] sm:px-6 lg:px-8" data-idle={state.status === "idle" || undefined}>
+      <main className="mx-auto max-w-[1360px] px-4 pb-28 pt-8 [overflow-wrap:break-word] sm:px-6 lg:px-8" data-idle={state.status === "idle" || undefined}>
         <div className="flex items-center gap-4">
           <DateBadge />
           <div>
@@ -58,9 +58,6 @@ export default function App() {
           </div>
         </div>
 
-        <div className="mt-6">
-          <AgentSteps state={state} />
-        </div>
 
         <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="min-w-0 space-y-6 lg:col-span-2">

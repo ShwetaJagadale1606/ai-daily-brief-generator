@@ -95,25 +95,30 @@ def test_brief_and_follow_up_share_the_session_memory(replies):
     assert dict(brief)["get_holidays"][0]["name"] == "Christmas"
     assert dict(brief)["brief"]["priorities"][0]["id"] == "w"
 
-    answer = events(client.post("/api/ask", json={"session_id": "session-123", "question": "Do I need an umbrella?"}))
+    answer = events(client.post("/api/ask", json={"session_id": "session-123", "profile": PROFILE, "question": "Do I need an umbrella?"}))
     assert answer == [("answer", {"text": "No umbrella needed today."})]
     assert "A clear day and a rising market" in str(SEEN[-1])
 
 
 def test_a_new_session_starts_with_no_memory(replies):
     replies(AIMessage("I can only help with today's brief, weather, holidays and news."))
-    TestClient(app).post("/api/ask", json={"session_id": "session-456", "question": "Who are you?"})
+    TestClient(app).post("/api/ask", json={"session_id": "session-456", "profile": PROFILE, "question": "Who are you?"})
     assert "A clear day" not in str(SEEN[-1])
+    assert "About me: Shweta, in Pune, Maharashtra, IN" in str(SEEN[-1])
 
 
-def test_a_failed_turn_becomes_an_error_event(replies, monkeypatch):
+def test_a_tool_error_goes_back_to_the_agent(replies, monkeypatch):
     async def nowhere(city):
         raise ValueError("Couldn't find a place called Atlantis.")
 
     monkeypatch.setattr(sources, "fetch_weather", nowhere)
-    replies(AIMessage("", tool_calls=[{"name": "get_weather", "args": {"city": "Atlantis"}, "id": "c1"}]))
-    out = events(TestClient(app).post("/api/brief", json={"session_id": "session-789", "profile": PROFILE}))
-    assert out[-1] == ("error", {"message": "Couldn't find a place called Atlantis."})
+    replies(
+        AIMessage("", tool_calls=[{"name": "get_weather", "args": {"city": "Atlantis"}, "id": "c1"}]),
+        AIMessage("I couldn't find that city."),
+    )
+    out = events(TestClient(app).post("/api/ask", json={"session_id": "session-789", "profile": PROFILE, "question": "Weather in Atlantis?"}))
+    assert out[-1] == ("answer", {"text": "I couldn't find that city."})
+    assert "Couldn't find a place called Atlantis." in str(SEEN[-1])
 
 
 GOOGLE_RSS = b"""<?xml version="1.0"?><rss version="2.0"><channel><title>Google News</title>

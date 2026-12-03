@@ -9,15 +9,18 @@ from app.models import NewsItem
 def headlines(stories: list[NewsItem]) -> str:
     return "\n".join(
         f"[{s.id}] {s.title} ({s.source}, {s.topic}, {f'{s.age_hours:.0f}h ago' if s.age_hours is not None else 'time unknown'}, {s.outlets} outlets)"
-        for s in stories[:15]
+        for s in stories[:12]
     )
 
 
 @tool(response_format="content_and_artifact")
-async def get_weather(city: str) -> tuple[str, dict]:
-    """Get today's weather and the next 12 hours' forecast for a city."""
-    w = await sources.fetch_weather(city)
-    hours = ", ".join(f"{h.time} {h.temp:.0f}°C rain {h.rain}%" for h in w.hourly)
+async def get_weather(city: str) -> tuple[str, dict | None]:
+    """Get today's weather and the next 12 hours' forecast. city: the reader's city exactly as written in their first message, such as "Pune, Maharashtra, IN"."""
+    try:
+        w = await sources.fetch_weather(city)
+    except ValueError as exc:
+        return f"{exc} Use the city from the reader's first message.", None
+    hours = ", ".join(f"{h.time} {h.temp:.0f}°C rain {h.rain}%" for h in w.hourly[:8])
     summary = (
         f"[w] {w.location}: {w.temp:.0f}°C, feels like {w.feels_like:.0f}°C, {w.condition}. "
         f"High {w.high:.0f}°C, low {w.low:.0f}°C, rain chance up to {w.rain_chance}%, wind {w.wind:.0f} km/h, "

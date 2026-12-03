@@ -3,7 +3,7 @@ import { geocode, type Place } from "../api";
 import { Button, Icon, IconButton } from "./ui";
 
 export const fieldClass =
-  "h-11 w-full rounded-tile border border-rule-strong bg-paper px-4 text-base transition-colors duration-150 placeholder:text-ink-3 hover:border-ink focus:border-ink focus:outline-none";
+  "h-11 w-full rounded-xl border border-[oklch(0.88_0.015_250)] bg-paper-2 px-4 text-base transition-[border-color,box-shadow] duration-150 placeholder:text-ink-3 hover:border-[oklch(0.75_0.05_255)] focus:border-[oklch(0.55_0.2_262)] focus:shadow-[0_0_0_4px_oklch(0.55_0.2_262/0.12)] focus:outline-none";
 
 export function LocationField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [places, setPlaces] = useState<Place[]>([]);

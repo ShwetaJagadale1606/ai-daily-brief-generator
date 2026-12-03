@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -22,7 +23,7 @@ from app.models import (
     StoryRequest,
     StorySummary,
 )
-from app.prompts import BRIEF_REQUEST, SUMMARY_REQUEST, TONES
+from app.prompts import ABOUT_ME, BRIEF_REQUEST, SUMMARY_REQUEST, TONES
 from app.speech import synthesize
 
 log = logging.getLogger("daybreak")
@@ -59,7 +60,9 @@ def friendly(exc: Exception) -> str:
     if kind == "AuthenticationError":
         return "Groq rejected the API key. Check GROQ_API_KEY in backend/.env and restart the API."
     if kind == "RateLimitError":
-        return "Groq's rate limit was hit. Wait a few seconds and try again."
+        limit = "daily" if "per day" in text else "per-minute"
+        wait = re.search(r"try again in ([\dhm]+[\d.]*s)", text)
+        return f"Groq's {limit} token limit is used up. Try again in {re.sub(r'[.]\d+s', 's', wait[1])}." if wait else f"Groq's {limit} token limit is used up. Try again shortly."
     if kind in {"APIConnectionError", "ConnectError", "ConnectTimeout", "ReadTimeout"}:
         return "Couldn't reach Groq or a data source. Check the internet connection."
     return f"Something went wrong: {text[:200]}"
@@ -108,7 +111,12 @@ async def brief(body: BriefRequest) -> StreamingResponse:
 
 @app.post("/api/ask")
 async def ask(body: AskRequest) -> StreamingResponse:
-    return event_stream(run_turn(ask_agent, body.question, body.session_id))
+    state = await ask_agent.aget_state({"configurable": {"thread_id": body.session_id}})
+    question = body.question
+    if not state.values.get("messages"):
+        p = body.profile
+        question = ABOUT_ME.format(name=p.name, city=p.location, interests=", ".join(p.interests) or "general news", feeds=", ".join(p.feeds) or "none", question=question)
+    return event_stream(run_turn(ask_agent, question, body.session_id))
 
 
 @app.post("/api/summary")

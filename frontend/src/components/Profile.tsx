@@ -1,18 +1,11 @@
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Profile, Tone } from "../api";
-import { draftProfile, greeting, initials, SUGGESTED_INTERESTS, TONES } from "../lib";
+import { draftProfile, initials, SUGGESTED_INTERESTS, TONES } from "../lib";
 import { FeedList, fieldClass, InterestPicker, LocationField } from "./Fields";
-import { Button, Icon, IconButton, Logo } from "./ui";
+import { Button, Icon, IconButton, Logo, type IconName } from "./ui";
 
-const FEATURES = [
-  { icon: "sun", text: "Weather that tells you what to wear and when to leave" },
-  { icon: "sliders", text: "News ranked by an AI agent around what you follow" },
-  { icon: "calendar", text: "India's holidays and festivals, with photos" },
-  { icon: "speaker", text: "Read aloud in a natural Indian English voice" },
-] as const;
-
-const BARS = [5, 9, 14, 8, 12, 18, 11, 7, 15, 20, 13, 9, 16, 10, 6, 12, 17, 9, 13, 7, 11, 15, 8, 5];
+const HORIZON = ["-24%", "-30%", "-36%"];
 
 function Field({ label, hint, children, className = "" }: { label: string; hint?: string; children: ReactNode; className?: string }) {
   return (
@@ -28,7 +21,7 @@ function Field({ label, hint, children, className = "" }: { label: string; hint?
 
 function ToneChoice({ value, onChange }: { value: Tone; onChange: (t: Tone) => void }) {
   return (
-    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4" role="radiogroup" aria-label="Tone">
+    <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Tone">
       {TONES.map((t) => (
         <button
           key={t.id}
@@ -49,109 +42,178 @@ function ToneChoice({ value, onChange }: { value: Tone; onChange: (t: Tone) => v
   );
 }
 
-function Showcase({ draft }: { draft: Profile }) {
-  const sample = TONES.find((t) => t.id === draft.tone)?.sample;
+function Horizon({ step }: { step: number }) {
   return (
-    <aside
-      className="grain relative isolate overflow-hidden px-6 py-8 text-white sm:px-10 lg:flex lg:h-dvh lg:flex-col lg:justify-between lg:px-12 lg:py-10 lg:short:py-8"
-      style={{ background: "linear-gradient(170deg, oklch(0.36 0.11 295) 0%, oklch(0.47 0.15 330) 38%, oklch(0.6 0.17 20) 68%, oklch(0.78 0.14 60) 100%)" }}
-    >
-      <div className="pointer-events-none absolute -bottom-[45%] left-1/2 -z-10 aspect-square w-[150%] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,oklch(0.92_0.1_80/0.6),oklch(0.8_0.15_55/0.3)_50%,transparent)]" />
+    <aside className="grain relative isolate m-3 flex min-h-64 flex-col overflow-hidden rounded-[1.75rem] bg-[oklch(0.14_0.04_266)] p-7 text-white sm:p-10 lg:m-4 lg:min-h-0 lg:p-12">
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_40%_at_50%_100%,oklch(0.45_0.2_262/0.55),transparent_70%)]" aria-hidden />
+      <motion.div
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 top-full -z-10 aspect-square w-[190%] -translate-x-1/2 rounded-full bg-[oklch(0.13_0.04_266)] shadow-[0_0_70px_14px_oklch(0.55_0.22_262/0.75),0_0_160px_40px_oklch(0.5_0.2_262/0.35),inset_0_40px_80px_-30px_oklch(0.6_0.2_258/0.7)] ring-2 ring-[oklch(0.86_0.09_240)]"
+        initial={false}
+        animate={{ y: HORIZON[step] }}
+        transition={{ type: "spring", stiffness: 80, damping: 24 }}
+      />
       <Logo />
-      <div className="mt-8 lg:mt-0">
-        <h2 className="max-w-md text-3xl font-semibold leading-[1.08] tracking-[-0.03em] lg:text-4xl xl:text-5xl xl:short:text-4xl">Your day, briefed in two minutes.</h2>
-        <p className="mt-4 max-w-md text-base leading-relaxed text-white/80 short:mt-3 short:text-sm">
-          Daybreak's agent reads the weather, the news you care about and India's holiday calendar, then writes a short brief and reads it to you.
-        </p>
-        <ul className="mt-7 hidden space-y-3 lg:block lg:short:hidden">
-          {FEATURES.map((f) => (
-            <li key={f.text} className="flex items-center gap-3 text-sm text-white/85">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white/10">
-                <Icon name={f.icon} className="size-4" />
-              </span>
-              {f.text}
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="mt-8 hidden max-w-md lg:block">
-        <p className="mb-3 text-xs font-medium uppercase tracking-[0.08em] text-white/55">Preview</p>
-        <div className="rounded-2xl bg-paper-2 p-5 text-ink shadow-[0_30px_60px_-30px_oklch(0_0_0/0.6)]" aria-hidden>
-          <p className="text-xs font-medium text-ink-3">
-            {greeting()}, {draft.name.trim().split(" ")[0] || "there"} · {draft.location.split(",")[0] || "your city"}
-          </p>
-          <p className="mt-2 text-lg font-semibold leading-snug tracking-[-0.01em]">{sample}</p>
-          <div className="mt-4 flex items-center gap-3 rounded-xl bg-paper-3 p-2.5">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-red text-on-red">
-              <Icon name="play" className="size-4" />
-            </span>
-            <span className="flex h-6 flex-1 items-center gap-[3px] overflow-hidden">
-              {BARS.map((h, i) => (
-                <span key={i} className={`w-[3px] shrink-0 rounded-full ${i < 8 ? "bg-red" : "bg-ink/25"}`} style={{ height: h }} />
-              ))}
-            </span>
-            <span className="type-mono text-ink-3">1:12</span>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-medium text-ink-2">
-            <span className="rounded-full bg-paper-3 px-2.5 py-1">25° · Clear all day</span>
-            <span className="rounded-full bg-paper-3 px-2.5 py-1">Christmas in 3 weeks</span>
-            <span className="rounded-full bg-paper-3 px-2.5 py-1">5 stories for you</span>
-          </div>
-        </div>
+      <div className="mt-12 lg:mt-20">
+        <h2 className="max-w-lg text-3xl font-semibold leading-[1.04] tracking-[-0.035em] sm:text-5xl">Your day, briefed by sunrise.</h2>
+        <p className="mt-4 max-w-sm text-base leading-relaxed text-white/65">Three quick things, then your first brief is written while you watch.</p>
       </div>
     </aside>
   );
 }
 
+function VoiceCard({ tone, selected, onSelect }: { tone: (typeof TONES)[number]; selected: boolean; onSelect: () => void }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      className={`flex flex-col rounded-xl p-3.5 text-left transition-[box-shadow,background-color] duration-150 short:p-3 ${
+        selected ? "bg-[oklch(0.97_0.02_250)] ring-2 ring-[oklch(0.55_0.2_262)]" : "bg-paper-3 ring-1 ring-rule hover:ring-[oklch(0.55_0.2_262/0.4)]"
+      }`}
+    >
+      <span className="flex items-center justify-between">
+        <span className="text-sm font-semibold">{tone.label}</span>
+        <span className={`grid size-5 place-items-center rounded-full ${selected ? "bg-[oklch(0.55_0.2_262)] text-white" : "ring-1 ring-rule-strong"}`}>
+          {selected && <Icon name="check" className="size-3" strokeWidth={3} />}
+        </span>
+      </span>
+      <span className="mt-2 line-clamp-2 text-xs leading-relaxed text-ink-2 short:mt-1">“{tone.sample}”</span>
+    </button>
+  );
+}
+
+function StepRow({ title, icon, open, done, summary, onOpen, children }: { title: string; icon: IconName; open: boolean; done: boolean; summary: string; onOpen: () => void; children: ReactNode }) {
+  return (
+    <li className={`overflow-hidden rounded-2xl bg-paper-2 text-ink transition-shadow duration-200 ${open ? "shadow-[0_18px_44px_-24px_oklch(0.35_0.12_262/0.55)] ring-1 ring-[oklch(0.55_0.2_262/0.35)]" : "ring-1 ring-[oklch(0.9_0.02_240)]"}`}>
+      <button type="button" onClick={onOpen} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3.5 text-left short:py-3">
+        <span
+          className={`grid size-5 shrink-0 place-items-center rounded-full transition-colors ${
+            done ? "bg-[oklch(0.55_0.2_262)] text-white" : open ? "ring-2 ring-[oklch(0.55_0.2_262)]" : "ring-[1.5px] ring-ink-3/60"
+          }`}
+        >
+          {done && <Icon name="check" className="size-3" strokeWidth={3} />}
+        </span>
+        <Icon name={icon} className={`size-5 shrink-0 ${done && !open ? "text-[oklch(0.5_0.18_262)]" : "text-ink-2"}`} />
+        <span className={`flex-1 text-[0.95rem] font-medium ${done && !open ? "text-[oklch(0.45_0.16_262)]" : "text-ink"}`}>{title}</span>
+        {done && !open && <span className="hidden max-w-[45%] truncate text-sm text-ink-3 sm:block">{summary}</span>}
+        <Icon name="chevron-right" className={`size-4 shrink-0 text-ink-3 transition-transform duration-200 ${open ? "rotate-90" : ""}`} />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1, transition: { duration: 0.28, ease: [0.32, 0.72, 0, 1] } }}
+            exit={{ height: 0, opacity: 0, transition: { duration: 0.18, ease: "easeIn" } }}
+          >
+            <div className="border-t border-rule px-4 pb-4 pt-4 short:pb-3 short:pt-3">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </li>
+  );
+}
+
 export function ProfileSetup({ onDone }: { onDone: (profile: Profile) => void }) {
   const [draft, setDraft] = useState<Profile>(draftProfile);
+  const [open, setOpen] = useState(0);
+  const [done, setDone] = useState([false, false, false]);
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) => setDraft((d) => ({ ...d, [k]: v }));
-  const valid = draft.name.trim().length > 0 && draft.location.trim().length > 1;
+  const valid = [draft.name.trim().length > 0 && draft.location.trim().length > 1, draft.interests.length > 0, true];
+  const finished = done[0] && done[1] && valid.every(Boolean);
+  const count = done.filter(Boolean).length;
 
+  const complete = (i: number) => {
+    if (!valid[i]) return;
+    setDone((d) => d.map((v, k) => (k === i ? true : v)));
+    setOpen(done.findIndex((v, k) => !v && k !== i));
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (valid) onDone({ ...draft, name: draft.name.trim() });
+    if (open === 0 || (open === 1 && !done[1])) return complete(open);
+    if (finished) onDone({ ...draft, name: draft.name.trim() });
   };
 
-  return (
-    <div className="min-h-dvh bg-paper-2 lg:grid lg:h-dvh lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:overflow-hidden">
-      <Showcase draft={draft} />
-      <main className="flex px-5 py-8 sm:px-10 lg:overflow-y-auto lg:px-14 lg:py-10 lg:short:py-6">
-        <form onSubmit={submit} className="m-auto w-full max-w-2xl">
-          <p className="text-sm font-medium text-red-ink">Create your profile</p>
-          <h1 className="mt-1.5 text-3xl font-semibold tracking-[-0.03em] xl:text-4xl xl:short:text-3xl">Let's set up your morning brief</h1>
-          <p className="mt-1.5 text-sm text-ink-2">It takes half a minute. You can change any of this later from your profile.</p>
-
-          <div className="mt-7 grid gap-4 sm:grid-cols-2 short:mt-5">
-            <Field label="Your name">
-              <input aria-label="Your name" className={fieldClass} value={draft.name} maxLength={40} autoFocus placeholder="e.g. Shweta" onChange={(e) => set("name", e.target.value)} />
-            </Field>
-            <Field label="Your city">
-              <LocationField value={draft.location} onChange={(v) => set("location", v)} />
-            </Field>
-          </div>
-
-          <Field className="mt-6 short:mt-4" label="What do you want to follow?" hint="Each one becomes a live news feed">
-            <InterestPicker values={draft.interests} onChange={(v) => set("interests", v)} suggestions={SUGGESTED_INTERESTS} />
-          </Field>
-
-          <Field className="mt-6 short:mt-4" label="RSS feeds" hint="Optional">
-            <FeedList values={draft.feeds} onChange={(v) => set("feeds", v)} />
-          </Field>
-
-          <Field className="mt-6 short:mt-4" label="How should it sound?">
-            <ToneChoice value={draft.tone} onChange={(t) => set("tone", t)} />
-          </Field>
-
-          <div className="mt-7 flex flex-col-reverse gap-3 border-t border-rule pt-5 sm:flex-row sm:items-center sm:justify-between short:mt-5 short:pt-4">
-            <p className="text-xs text-ink-3">Saved on this device only. No account or password needed.</p>
-            <Button type="submit" className="h-12 px-7" disabled={!valid} iconRight="arrow-right">
-              Open my brief
-            </Button>
-          </div>
-        </form>
-      </main>
+  const continueButton = (i: number) => (
+    <div className="mt-4 flex justify-end short:mt-3">
+      <Button type="submit" className="h-10 px-5" disabled={!valid[i]} iconRight="arrow-right">
+        Continue
+      </Button>
     </div>
+  );
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-dvh bg-paper-2 lg:grid lg:h-dvh lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:overflow-hidden">
+        <Horizon step={count} />
+        <main className="relative flex px-5 pb-10 pt-8 sm:px-12 lg:overflow-y-auto lg:px-16 lg:py-8 lg:short:py-5">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-80 bg-[radial-gradient(70%_80%_at_50%_100%,oklch(0.95_0.03_230/0.7),transparent)]" aria-hidden />
+          <form onSubmit={submit} className="relative m-auto w-full max-w-[34rem]">
+            <h1 className="text-[2.25rem] font-semibold leading-[1.08] tracking-[-0.035em] short:text-[1.9rem]">Welcome to Daybreak</h1>
+            <p className="mt-2 text-base text-ink-2 short:mt-1 short:text-sm">We're glad you're here. Three quick things and your first brief is ready.</p>
+
+            <section className="mt-7 rounded-[1.75rem] short:mt-5 bg-[radial-gradient(90%_70%_at_100%_0%,oklch(0.42_0.16_262/0.65),transparent_65%),radial-gradient(70%_60%_at_0%_100%,oklch(0.36_0.12_250/0.45),transparent_70%),linear-gradient(160deg,oklch(0.2_0.035_266),oklch(0.12_0.025_268))] p-4 text-white shadow-[0_30px_70px_-30px_oklch(0.2_0.08_265/0.8)] ring-1 ring-white/10 short:p-3 sm:p-5">
+              <div className="flex items-start justify-between gap-3 px-1">
+                <div>
+                  <h2 className="text-lg font-semibold text-white">Set up your brief</h2>
+                  <p className="mt-0.5 text-sm text-white/65">Finish these so the agent knows what to write.</p>
+                </div>
+                <span className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white ring-1 ring-white/15">
+                  {count} of 3 done
+                </span>
+              </div>
+
+              <ol className="mt-4 space-y-2 short:mt-3">
+                <StepRow title="Tell us about you" icon="pin" open={open === 0} done={done[0]} summary={`${draft.name.trim()} · ${draft.location.split(",")[0]}`} onOpen={() => setOpen(open === 0 ? -1 : 0)}>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Your name">
+                      <input aria-label="Your name" className={fieldClass} value={draft.name} maxLength={40} autoFocus placeholder="e.g. Shweta" onChange={(e) => set("name", e.target.value)} />
+                    </Field>
+                    <Field label="Your city">
+                      <LocationField value={draft.location} onChange={(v) => set("location", v)} />
+                    </Field>
+                  </div>
+                  {continueButton(0)}
+                </StepRow>
+
+                <StepRow title="Pick what you follow" icon="summary" open={open === 1} done={done[1]} summary={draft.interests.join(", ")} onOpen={() => setOpen(open === 1 ? -1 : 1)}>
+                  <InterestPicker values={draft.interests} onChange={(v) => set("interests", v)} suggestions={SUGGESTED_INTERESTS} />
+                  <p className="mt-3 text-xs text-ink-3">You can add your own RSS feeds later from your profile.</p>
+                  {continueButton(1)}
+                </StepRow>
+
+                <StepRow title="Choose your voice" icon="speaker" open={open === 2} done={done[2]} summary={TONES.find((t) => t.id === draft.tone)?.label ?? ""} onOpen={() => setOpen(open === 2 ? -1 : 2)}>
+                  <div className="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Tone">
+                    {TONES.map((t) => (
+                      <VoiceCard
+                        key={t.id}
+                        tone={t}
+                        selected={draft.tone === t.id}
+                        onSelect={() => {
+                          set("tone", t.id);
+                          setDone((d) => [d[0], d[1], true]);
+                        }}
+                      />
+                    ))}
+                  </div>
+                </StepRow>
+              </ol>
+            </section>
+
+            <button
+              type="submit"
+              disabled={!finished}
+              className="mt-5 flex h-13 w-full items-center justify-center gap-2 rounded-full short:mt-4 short:h-12 bg-[oklch(0.5_0.21_264)] text-base font-semibold text-white shadow-[0_18px_40px_-16px_oklch(0.5_0.21_264/0.8)] transition-[transform,opacity,box-shadow] duration-150 hover:bg-[oklch(0.46_0.21_264)] active:scale-[0.98] disabled:opacity-35 disabled:shadow-none"
+            >
+              Write my first brief
+              <Icon name="arrow-right" className="size-4" />
+            </button>
+            <p className="mt-3 text-center text-xs text-ink-3">Saved on this device only. No account or password needed.</p>
+          </form>
+        </main>
+      </div>
+    </MotionConfig>
   );
 }
 
