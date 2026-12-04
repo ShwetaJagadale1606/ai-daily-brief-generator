@@ -79,8 +79,6 @@ async def run_turn(agent, message, session_id):
                         yield sse("tool", {"id": msg.tool_call_id, "name": msg.name, "status": "done"})
                         if msg.artifact is not None:
                             yield sse(msg.name, msg.artifact)
-                if data.get("structured_response"):
-                    yield sse("brief", data["structured_response"])
     except Exception as exc:
         log.exception("agent turn failed")
         yield sse("error", {"message": friendly(exc)})
@@ -129,7 +127,7 @@ async def summary(body: StoryRequest):
     except Exception as exc:
         log.exception("summary failed")
         raise HTTPException(502, friendly(exc)) from exc
-    return result["structured_response"]
+    return result["messages"][-1].artifact
 
 
 @app.post("/api/tts")

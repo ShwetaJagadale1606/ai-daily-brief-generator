@@ -28,7 +28,7 @@ function reducer(state: BriefState, action: Action): BriefState {
   if (event === "get_weather") return { ...state, weather: data };
   if (event === "get_news") return { ...state, news: data };
   if (event === "get_holidays") return { ...state, holidays: data };
-  if (event === "brief") return { ...state, status: "done", brief: data };
+  if (event === "write_brief") return { ...state, status: "done", brief: data };
   if (event === "error") return { ...state, status: "error", error: data.message };
   return state;
 }

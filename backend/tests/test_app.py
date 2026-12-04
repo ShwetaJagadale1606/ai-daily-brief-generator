@@ -83,7 +83,7 @@ def test_brief_and_follow_up_share_the_session_memory(replies):
             {"name": "get_news", "args": {"interests": ["Markets"]}, "id": "c2"},
             {"name": "get_holidays", "args": {}, "id": "c3"},
         ]),
-        AIMessage("", tool_calls=[{"name": "Brief", "args": BRIEF, "id": "c4"}]),
+        AIMessage("", tool_calls=[{"name": "write_brief", "args": BRIEF, "id": "c4"}]),
         AIMessage("No umbrella needed today."),
     )
     client = TestClient(app)
@@ -91,9 +91,9 @@ def test_brief_and_follow_up_share_the_session_memory(replies):
     brief = events(client.post("/api/brief", json={"session_id": "session-123", "profile": PROFILE}))
     assert "City: Pune, Maharashtra, IN" in str(SEEN[-2])
     names = [name for name, _ in brief]
-    assert names.index("get_weather") < names.index("brief")
+    assert names.index("get_weather") < names.index("write_brief")
     assert dict(brief)["get_holidays"][0]["name"] == "Christmas"
-    assert dict(brief)["brief"]["priorities"][0]["id"] == "w"
+    assert dict(brief)["write_brief"]["priorities"][0]["id"] == "w"
 
     answer = events(client.post("/api/ask", json={"session_id": "session-123", "profile": PROFILE, "question": "Do I need an umbrella?"}))
     assert answer == [("answer", {"text": "No umbrella needed today."})]

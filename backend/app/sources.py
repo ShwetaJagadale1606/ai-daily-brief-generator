@@ -15,6 +15,8 @@ http = httpx.AsyncClient(timeout=8, follow_redirects=True, headers={"User-Agent"
 GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
+
+
 HOLIDAYS_URL = "https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics"
 WIKIPEDIA_URL = "https://en.wikipedia.org/w/api.php"
 GOOGLE_NEWS = "https://news.google.com/rss"

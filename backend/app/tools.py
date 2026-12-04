@@ -3,6 +3,7 @@ from datetime import date
 from langchain_core.tools import tool
 
 from app import sources
+from app.models import Brief, StorySummary
 
 
 def headlines(stories):
@@ -54,3 +55,15 @@ async def get_holidays():
 async def read_article(url: str):
     """Read the text of a news article from its URL."""
     return await sources.read_article(url) or "The article can't be read here. Use the headline and teaser."
+
+
+@tool(args_schema=Brief, return_direct=True, response_format="content_and_artifact")
+def write_brief(headline, body, priorities):
+    """Hand in the finished brief. Call it once, after get_weather, get_news and get_holidays have returned."""
+    return "Brief handed in.", Brief(headline=headline, body=body, priorities=priorities).model_dump()
+
+
+@tool(args_schema=StorySummary, return_direct=True, response_format="content_and_artifact")
+def write_summary(summary, why):
+    """Hand in the finished story summary."""
+    return "Summary handed in.", StorySummary(summary=summary, why=why).model_dump()
