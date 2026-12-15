@@ -39,3 +39,6 @@ Tests, from `backend` with the venv active: `pip install pytest pytest-asyncio &
 - **Backend** is FastAPI and streams each agent step to the React app, so the cards fill in as the agent works.
 
 **Why these tools:** Groq is fast enough that a full brief takes about 7 seconds. LangChain's `create_agent` gives the tool loop, structured output and memory out of the box.
+
+## AI Summary Feature
+This feature generates AI-powered summaries for daily news.
